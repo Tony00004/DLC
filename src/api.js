@@ -14,10 +14,20 @@ if (USING_MOCK) {
 }
 
 async function request(path, options = {}) {
-  const res = await fetch(`${API_BASE}${path}`, {
-    headers: { "Content-Type": "application/json" },
-    ...options,
-  });
+  let res;
+  try {
+    res = await fetch(`${API_BASE}${path}`, {
+      headers: { "Content-Type": "application/json" },
+      ...options,
+    });
+  } catch {
+    // Le serveur n'a pas pu être joint du tout (hors ligne, en veille, etc.) —
+    // distingué d'une réponse d'erreur normale pour permettre un repli en mode
+    // démonstration côté App.jsx plutôt qu'un simple message d'erreur.
+    const err = new Error("Impossible de joindre le serveur DLC API.");
+    err.isNetworkError = true;
+    throw err;
+  }
   let body = null;
   try { body = await res.json(); } catch { /* réponse vide */ }
   if (!res.ok) {

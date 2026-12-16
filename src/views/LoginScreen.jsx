@@ -5,11 +5,12 @@ import { DLCLogo } from "../components/DLCLogo";
 import { Topbar } from "../components/Topbar";
 import { DemoBanner } from "../components/DemoBanner";
 
-export function LoginScreen({ onLogin, showDemoAccounts = true }) {
+export function LoginScreen({ onLogin, onOfflineLogin, showDemoAccounts = true }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [serverUnreachable, setServerUnreachable] = useState(false);
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -17,8 +18,22 @@ export function LoginScreen({ onLogin, showDemoAccounts = true }) {
     try {
       await onLogin(email, password);
       setError("");
+      setServerUnreachable(false);
     } catch (err) {
       setError(err.message || "Courriel ou mot de passe invalide.");
+      setServerUnreachable(!!err.isNetworkError);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleOfflineClick() {
+    setSubmitting(true);
+    try {
+      await onOfflineLogin(email, password);
+      setError("");
+    } catch (err) {
+      setError(err.message || "Identifiants invalides pour le mode démonstration — essayez l'un des comptes démo ci-dessous.");
     } finally {
       setSubmitting(false);
     }
@@ -65,6 +80,19 @@ export function LoginScreen({ onLogin, showDemoAccounts = true }) {
               {submitting ? "Connexion…" : "Connexion"}
             </button>
           </form>
+          {serverUnreachable && (
+            <div style={{ marginTop: 16, padding: "12px 14px", background: "#fff7ed", border: "1px solid #fdba74", borderRadius: 6 }}>
+              <p style={{ margin: "0 0 8px", fontSize: 12, color: "#9a3412" }}>
+                Le serveur DLC est injoignable en ce moment (il peut être en veille ou en maintenance).
+                Vous pouvez tout de même consulter l'application en <strong>mode démonstration hors ligne</strong> —
+                attention, dans ce mode, <strong>rien de ce que vous ferez ne sera réellement enregistré</strong>.
+              </p>
+              <button type="button" disabled={submitting} onClick={handleOfflineClick}
+                style={{ ...S.btn, width: "100%", padding: "9px", fontSize: 13, borderColor: "#fdba74", color: "#9a3412" }}>
+                Continuer en mode démonstration (hors ligne)
+              </button>
+            </div>
+          )}
           {showDemoAccounts && (
           <div style={{ marginTop: 24, padding: "14px 16px", background: "#f6f7f9", borderRadius: 6, fontSize: 12, color: COLORS.gris }}>
             <strong style={{ color: COLORS.bleu, fontSize: 13 }}>Comptes démo</strong>

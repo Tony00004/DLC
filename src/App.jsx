@@ -1,5 +1,6 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import * as api from "./api";
+import * as mockApi from "./mockApi";
 import { COLORS, NIVEAUX, MATIERES, DEFAULT_FORM_MESSAGES } from "./constants";
 import { S } from "./styles";
 import { getSchoolYear } from "./utils/format";
@@ -90,46 +91,55 @@ export default function App() {
   const [selectedRequest, setSelectedRequest] = useState(null);
   const [editContext, setEditContext] = useState(null); // { request, nextStatus, comment }
   const [requests, setRequests] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState("");
+  const [offlineMode, setOfflineMode] = useState(false);
   const [calendarEvents, setCalendarEvents] = useState([]);
 
-  useEffect(() => {
-    (async () => {
-      try {
-        const [usersData, settingsData, requestsData] = await Promise.all([
-          api.getUsers(),
-          api.getSettings(),
-          api.getRequests(),
-        ]);
-        setAllUsers(usersData);
-        setRequests(requestsData);
-        if (settingsData.activeForms)         setActiveForms(settingsData.activeForms);
-        if (settingsData.statusDefinitions)   setStatusDefinitions(settingsData.statusDefinitions);
-        if (settingsData.approbateurRules)    setApprobateurRules(settingsData.approbateurRules);
-        if (settingsData.niveauxList)         setNiveauxList(settingsData.niveauxList);
-        if (settingsData.fournisseurList)     setFournisseurList(settingsData.fournisseurList);
-        if (settingsData.passionCategories)   setPassionCategories(settingsData.passionCategories);
-        if (settingsData.formMessages)        setFormMessages({ ...DEFAULT_FORM_MESSAGES, ...settingsData.formMessages });
-        if (settingsData.matieresList)        setMatieresList(settingsData.matieresList);
-        if (settingsData.serviceTypes)        setServiceTypes(settingsData.serviceTypes);
-        if (settingsData.calendarEvents)      setCalendarEvents(settingsData.calendarEvents);
-        if (settingsData.workflowConfig)      setWorkflowConfig(settingsData.workflowConfig);
-        if (settingsData.notificationConfig)  setNotificationConfig(settingsData.notificationConfig);
-        if (settingsData.showDemoAccounts !== undefined) setShowDemoAccounts(settingsData.showDemoAccounts);
-        if (settingsData.showCalendar !== undefined)     setShowCalendar(settingsData.showCalendar);
-        setLoadError("");
-      } catch (err) {
-        setLoadError("Impossible de joindre le serveur DLC API (http://localhost:3001). Vérifiez qu'il est démarré, puis rechargez la page. Détail : " + err.message);
-      } finally {
-        setLoading(false);
-      }
-    })();
-  }, []);
+  // Le client utilisé par toutes les actions de l'application : le vrai backend
+  // normalement, ou l'API simulée en mémoire si l'utilisateur a choisi de
+  // continuer en mode démonstration hors ligne (serveur injoignable au login).
+  const client = offlineMode ? mockApi : api;
+
+  // Charge les données (utilisateurs, paramètres, demandes) de l'établissement —
+  // appelée juste après une connexion réussie plutôt qu'au chargement de la page,
+  // pour que l'écran de connexion s'affiche toujours immédiatement même si le
+  // serveur est lent à répondre ou temporairement injoignable.
+  async function loadData(dataClient) {
+    setLoading(true);
+    try {
+      const [usersData, settingsData, requestsData] = await Promise.all([
+        dataClient.getUsers(),
+        dataClient.getSettings(),
+        dataClient.getRequests(),
+      ]);
+      setAllUsers(usersData);
+      setRequests(requestsData);
+      if (settingsData.activeForms)         setActiveForms(settingsData.activeForms);
+      if (settingsData.statusDefinitions)   setStatusDefinitions(settingsData.statusDefinitions);
+      if (settingsData.approbateurRules)    setApprobateurRules(settingsData.approbateurRules);
+      if (settingsData.niveauxList)         setNiveauxList(settingsData.niveauxList);
+      if (settingsData.fournisseurList)     setFournisseurList(settingsData.fournisseurList);
+      if (settingsData.passionCategories)   setPassionCategories(settingsData.passionCategories);
+      if (settingsData.formMessages)        setFormMessages({ ...DEFAULT_FORM_MESSAGES, ...settingsData.formMessages });
+      if (settingsData.matieresList)        setMatieresList(settingsData.matieresList);
+      if (settingsData.serviceTypes)        setServiceTypes(settingsData.serviceTypes);
+      if (settingsData.calendarEvents)      setCalendarEvents(settingsData.calendarEvents);
+      if (settingsData.workflowConfig)      setWorkflowConfig(settingsData.workflowConfig);
+      if (settingsData.notificationConfig)  setNotificationConfig(settingsData.notificationConfig);
+      if (settingsData.showDemoAccounts !== undefined) setShowDemoAccounts(settingsData.showDemoAccounts);
+      if (settingsData.showCalendar !== undefined)     setShowCalendar(settingsData.showCalendar);
+      setLoadError("");
+    } catch (err) {
+      setLoadError("Impossible de charger les données du serveur DLC API. Détail : " + err.message);
+    } finally {
+      setLoading(false);
+    }
+  }
 
   async function handleSaveCalendarEvents(events) {
     try {
-      await api.updateSetting("calendarEvents", events);
+      await client.updateSetting("calendarEvents", events);
       setCalendarEvents(events);
     } catch (err) {
       alert("Erreur lors de la sauvegarde des événements du calendrier : " + err.message);
@@ -138,12 +148,26 @@ export default function App() {
 
   async function handleLogin(email, password) {
     const u = await api.login(email, password);
+    setOfflineMode(false);
     setUser(u);
     setView("dashboard");
+    loadData(api);
+  }
+
+  // Appelée depuis l'écran de connexion quand le serveur est injoignable — bascule
+  // sur l'API de démonstration en mémoire pour permettre de consulter l'application
+  // quand même, en laissant clairement savoir que rien ne sera enregistré pour vrai.
+  async function handleOfflineLogin(email, password) {
+    const u = await mockApi.login(email, password);
+    setOfflineMode(true);
+    setUser(u);
+    setView("dashboard");
+    loadData(mockApi);
   }
 
   function handleLogout() {
     setUser(null);
+    setOfflineMode(false);
     setView("dashboard");
   }
 
@@ -156,7 +180,7 @@ export default function App() {
       ? "Demande envoyée directement au vérificateur (réquisition interne)"
       : "";
     try {
-      const created = await api.createRequest({
+      const created = await client.createRequest({
         type, title,
         authorId: user.id, authorName: user.name,
         date: today, formData,
@@ -173,7 +197,7 @@ export default function App() {
   async function handleSaveDraft({ type, title, formData }) {
     const today = new Date().toISOString().slice(0, 10);
     try {
-      const created = await api.createRequest({
+      const created = await client.createRequest({
         type, title,
         authorId: user.id, authorName: user.name,
         date: today, formData,
@@ -189,7 +213,7 @@ export default function App() {
   // Enregistre les dernières modifications d'un brouillon existant sans l'envoyer.
   async function handleUpdateDraft(reqId, title, formData) {
     try {
-      const updated = await api.updateRequest(reqId, { title, formData });
+      const updated = await client.updateRequest(reqId, { title, formData });
       setRequests((prev) => prev.map((r) => r.id === reqId ? updated : r));
       setView("dashboard");
     } catch (err) {
@@ -208,8 +232,8 @@ export default function App() {
       ? "Demande envoyée directement au vérificateur (réquisition interne)"
       : "";
     try {
-      await api.updateRequest(reqId, { title, formData });
-      const updated = await api.actionRequest(reqId, { newStatus: initialStatus, comment: historyComment, by: user.name });
+      await client.updateRequest(reqId, { title, formData });
+      const updated = await client.actionRequest(reqId, { newStatus: initialStatus, comment: historyComment, by: user.name });
       setRequests((prev) => prev.map((r) => r.id === reqId ? updated : r));
       setEditContext(null);
       setSelectedRequest(updated);
@@ -222,7 +246,7 @@ export default function App() {
   async function handleDeleteDraft(reqId) {
     if (!window.confirm("Supprimer définitivement ce brouillon ? Cette action est irréversible.")) return;
     try {
-      await api.deleteRequest(reqId);
+      await client.deleteRequest(reqId);
       setRequests((prev) => prev.filter((r) => r.id !== reqId));
     } catch (err) {
       alert("Erreur lors de la suppression du brouillon : " + err.message);
@@ -250,7 +274,7 @@ export default function App() {
     if (!window.confirm(confirmMsg)) return;
 
     try {
-      const updated = await api.actionRequest(reqId, { newStatus, comment, adminComment, by: actionUser.name, updatedRows, numerosCommande });
+      const updated = await client.actionRequest(reqId, { newStatus, comment, adminComment, by: actionUser.name, updatedRows, numerosCommande });
       setRequests((prev) => prev.map((r) => r.id === reqId ? updated : r));
       // Ne change pas de vue : si l'action vient de la fiche détail, selectedRequest correspond déjà
       // à reqId et se met à jour en place ; si elle vient d'un tableau (file d'attente), on reste sur
@@ -264,7 +288,7 @@ export default function App() {
   async function handleUpdateItems(reqId, updatedRows) {
     // Met à jour les items (commandé/reçu) sans changer le statut
     try {
-      const updated = await api.updateItems(reqId, updatedRows);
+      const updated = await client.updateItems(reqId, updatedRows);
       setRequests((prev) => prev.map((r) => r.id === reqId ? updated : r));
       if (selectedRequest?.id === reqId) setSelectedRequest(updated);
     } catch (err) {
@@ -277,7 +301,7 @@ export default function App() {
   // l'agent administratif ou le magasinier (pas une action délibérée à confirmer).
   async function handleAutoStatus(reqId, updatedRows, newStatus, comment = "") {
     try {
-      const updated = await api.actionRequest(reqId, { newStatus, comment, adminComment: "", by: user.name, updatedRows });
+      const updated = await client.actionRequest(reqId, { newStatus, comment, adminComment: "", by: user.name, updatedRows });
       setRequests((prev) => prev.map((r) => r.id === reqId ? updated : r));
       if (selectedRequest?.id === reqId) setSelectedRequest(updated);
     } catch (err) {
@@ -289,7 +313,7 @@ export default function App() {
     const req = requests.find((r) => r.id === reqId);
     if (!req) return;
     try {
-      const updated = await api.updateRequest(reqId, {
+      const updated = await client.updateRequest(reqId, {
         formData: { ...req.formData, cpeAuth, ceAuth },
       });
       setRequests((prev) => prev.map((r) => r.id === reqId ? updated : r));
@@ -303,7 +327,7 @@ export default function App() {
     const req = requests.find((r) => r.id === reqId);
     if (!req) return;
     try {
-      const updated = await api.updateRequest(reqId, {
+      const updated = await client.updateRequest(reqId, {
         formData: { ...req.formData, provenanceBudgetaire, codeBudgetaire },
       });
       setRequests((prev) => prev.map((r) => r.id === reqId ? updated : r));
@@ -340,8 +364,8 @@ export default function App() {
       ? (comment || "Modifiée et " + nextStatus)
       : ("Demande modifiée par " + user.name);
     try {
-      await api.updateRequest(request.id, { title: newTitle, formData: newFormData });
-      const updated = await api.actionRequest(request.id, { newStatus: statusToSend, comment: historyComment, by: user.name });
+      await client.updateRequest(request.id, { title: newTitle, formData: newFormData });
+      const updated = await client.actionRequest(request.id, { newStatus: statusToSend, comment: historyComment, by: user.name });
       setRequests((prev) => prev.map((r) => r.id === request.id ? updated : r));
       setSelectedRequest((prev) => prev && prev.id === request.id ? updated : prev);
       setEditContext(null);
@@ -356,8 +380,8 @@ export default function App() {
     const { request } = editContext;
     const newTitle = buildEditTitle(request.type, newFormData, request.title);
     try {
-      await api.updateRequest(request.id, { title: newTitle, formData: newFormData });
-      const updated = await api.actionRequest(request.id, { newStatus: "acceptee", comment: "Demande modifiée et approuvée par " + user.name, by: user.name });
+      await client.updateRequest(request.id, { title: newTitle, formData: newFormData });
+      const updated = await client.actionRequest(request.id, { newStatus: "acceptee", comment: "Demande modifiée et approuvée par " + user.name, by: user.name });
       setRequests((prev) => prev.map((r) => r.id === request.id ? updated : r));
       setSelectedRequest((prev) => prev && prev.id === request.id ? updated : prev);
       setEditContext(null);
@@ -369,7 +393,7 @@ export default function App() {
 
   async function handleCancelRequest(reqId, actionUser) {
     try {
-      const updated = await api.actionRequest(reqId, { newStatus: "annulee", comment: "Demande annulée par l'auteur. L'approbateur a été avisé.", by: actionUser.name });
+      const updated = await client.actionRequest(reqId, { newStatus: "annulee", comment: "Demande annulée par l'auteur. L'approbateur a été avisé.", by: actionUser.name });
       setRequests((prev) => prev.map((r) => r.id === reqId ? updated : r));
       if (selectedRequest?.id === reqId) setSelectedRequest(updated);
       setView("dashboard");
@@ -381,7 +405,7 @@ export default function App() {
   async function handleReactivate(reqId, targetStatus, actionUser) {
     if (!window.confirm("Réactiver cette demande ?\n\nElle reprendra son traitement à l'étape où elle se trouvait avant le refus.")) return;
     try {
-      const updated = await api.actionRequest(reqId, { newStatus: targetStatus, comment: "Demande réactivée par " + actionUser.name, by: actionUser.name });
+      const updated = await client.actionRequest(reqId, { newStatus: targetStatus, comment: "Demande réactivée par " + actionUser.name, by: actionUser.name });
       setRequests((prev) => prev.map((r) => r.id === reqId ? updated : r));
       if (selectedRequest?.id === reqId) setSelectedRequest(updated);
       setView(prev => prev === "history" ? "history" : "detail");
@@ -402,12 +426,12 @@ export default function App() {
     });
 
     try {
-      for (const u of removed) await api.deleteUser(u.id);
+      for (const u of removed) await client.deleteUser(u.id);
       const createdMap = {};
       for (const u of added) {
-        createdMap[u.id] = await api.createUser({ name: u.name, email: u.email, password: u.password, roles: u.roles });
+        createdMap[u.id] = await client.createUser({ name: u.name, email: u.email, password: u.password, roles: u.roles });
       }
-      for (const u of changed) await api.updateUserRoles(u.id, u.roles);
+      for (const u of changed) await client.updateUserRoles(u.id, u.roles);
 
       const finalUsers = updatedUsers.map(u => createdMap[u.id] || u);
       setAllUsers(finalUsers);
@@ -422,7 +446,7 @@ export default function App() {
 
   async function handleDeleteYear(schoolYear) {
     try {
-      await api.deleteSchoolYear(schoolYear);
+      await client.deleteSchoolYear(schoolYear);
       setRequests((prev) => prev.filter((r) => getSchoolYear(r.date) !== schoolYear));
     } catch (err) {
       alert("Erreur lors de la suppression : " + err.message);
@@ -434,7 +458,7 @@ export default function App() {
     return (valueOrUpdater) => {
       setter((prev) => {
         const next = typeof valueOrUpdater === "function" ? valueOrUpdater(prev) : valueOrUpdater;
-        api.updateSetting(key, next).catch((err) => alert(`Erreur lors de l'enregistrement (${key}) : ` + err.message));
+        client.updateSetting(key, next).catch((err) => alert(`Erreur lors de l'enregistrement (${key}) : ` + err.message));
         return next;
       });
     };
@@ -453,33 +477,10 @@ export default function App() {
   const updateShowDemoAccounts  = persistSetting("showDemoAccounts", setShowDemoAccounts);
   const updateShowCalendar      = persistSetting("showCalendar", setShowCalendar);
 
-  if (loading) {
-    return (
-      <div style={{ ...S.page, display: "flex", flexDirection: "column" }}>
-        <Topbar />
-        <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 14, color: COLORS.gris }}>
-          Chargement des données…
-        </div>
-      </div>
-    );
-  }
-
-  if (loadError) {
-    return (
-      <div style={{ ...S.page, display: "flex", flexDirection: "column" }}>
-        <Topbar />
-        <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", padding: 24 }}>
-          <div style={{ ...S.card, maxWidth: 480, padding: 28, textAlign: "center" }} className="s-card">
-            <h3 style={{ margin: "0 0 10px", color: COLORS.rouge }}>Connexion au serveur impossible</h3>
-            <p style={{ fontSize: 13, color: COLORS.gris }}>{loadError}</p>
-            <button style={{ ...S.btnPrimary, marginTop: 12 }} onClick={() => window.location.reload()}>Réessayer</button>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  if (!user) return <LoginScreen onLogin={handleLogin} showDemoAccounts={showDemoAccounts} />;
+  // L'écran de connexion s'affiche toujours immédiatement, même si le serveur est
+  // lent ou temporairement injoignable — aucune donnée n'est nécessaire pour le
+  // montrer (voir onOfflineLogin pour le repli en mode démonstration hors ligne).
+  if (!user) return <LoginScreen onLogin={handleLogin} onOfflineLogin={handleOfflineLogin} showDemoAccounts={showDemoAccounts} />;
 
   function renderView() {
     if (view === "dashboard") {
@@ -598,6 +599,17 @@ export default function App() {
     <div style={S.page}>
       <Topbar user={user} onLogout={handleLogout} setView={setView} requests={requests} />
       <DemoBanner />
+      {offlineMode && (
+        <div style={{ background: "#fff7ed", borderBottom: "1px solid #fdba74", padding: "8px 24px", fontSize: 12.5, color: "#9a3412", textAlign: "center" }}>
+          ⚠️ Mode démonstration hors ligne — le serveur DLC n'est pas joignable. <strong>Rien de ce que vous faites ici ne sera enregistré.</strong>
+        </div>
+      )}
+      {!offlineMode && loadError && (
+        <div style={{ background: "#fef2f2", borderBottom: "1px solid #fca5a5", padding: "8px 24px", fontSize: 12.5, color: "#991b1b", display: "flex", alignItems: "center", justifyContent: "center", gap: 10, flexWrap: "wrap" }}>
+          <span>⚠️ {loadError}</span>
+          <button onClick={() => loadData(client)} style={{ ...S.btn, padding: "3px 10px", fontSize: 12 }}>Réessayer</button>
+        </div>
+      )}
       {/* Nav tabs */}
       <div style={{ background: "#fff", borderBottom: "2px solid #e5e7eb" }}>
         <div style={{ maxWidth: 1200, margin: "0 auto", padding: "0 24px", display: "flex", flexWrap: "wrap", gap: 0 }}>
@@ -631,7 +643,9 @@ export default function App() {
           })}
         </div>
       </div>
-      {renderView()}
+      {loading
+        ? <div style={{ padding: 40, textAlign: "center", fontSize: 14, color: COLORS.gris }}>Chargement des données…</div>
+        : renderView()}
     </div>
   );
 }
