@@ -3,8 +3,9 @@ import { COLORS, MATIERES, NIVEAUX, config, DEFAULT_FORM_MESSAGES } from "../con
 import { S } from "../styles";
 import { AdminWorkflowTab } from "./AdminWorkflowTab";
 import { effectiveC1Types } from "../utils/workflow";
+import { resizeImageToDataUrl } from "../utils/image";
 
-export function AdminView({ onBack, allUsers, onUpdateRoles, serviceTypes, onUpdateServiceTypes, activeForms, onUpdateActiveForms, statusDefinitions = {}, onUpdateStatusDefinitions, approbateurRules = [], onUpdateApprobateurRules, niveauxList = [], matieresList = [], onUpdateNiveauxList, onUpdateMatieresList, workflowConfig, onUpdateWorkflowConfig, notificationConfig, onUpdateNotificationConfig, showDemoAccounts = true, onUpdateShowDemoAccounts, showCalendar = true, onUpdateShowCalendar, fournisseurList = [], onUpdateFournisseurList, passionCategories = [], onUpdatePassionCategories, formMessages = DEFAULT_FORM_MESSAGES, onUpdateFormMessages }) {
+export function AdminView({ onBack, allUsers, onUpdateRoles, serviceTypes, onUpdateServiceTypes, activeForms, onUpdateActiveForms, statusDefinitions = {}, onUpdateStatusDefinitions, approbateurRules = [], onUpdateApprobateurRules, niveauxList = [], matieresList = [], onUpdateNiveauxList, onUpdateMatieresList, workflowConfig, onUpdateWorkflowConfig, notificationConfig, onUpdateNotificationConfig, showDemoAccounts = true, onUpdateShowDemoAccounts, showCalendar = true, onUpdateShowCalendar, fournisseurList = [], onUpdateFournisseurList, passionCategories = [], onUpdatePassionCategories, formMessages = DEFAULT_FORM_MESSAGES, onUpdateFormMessages, school, onUpdateSchool }) {
   const [activeTab, setActiveTab] = useState("droits");
   const [users, setUsers] = useState(allUsers.map((u) => ({ ...u })));
   const [sortRole, setSortRole] = useState(null);
@@ -32,10 +33,37 @@ export function AdminView({ onBack, allUsers, onUpdateRoles, serviceTypes, onUpd
   const [statusDraft,       setStatusDraft]       = useState(() => ({ ...statusDefinitions }));
   const [rulesDraft,        setRulesDraft]        = useState(() => JSON.parse(JSON.stringify(approbateurRules)));
   const [workflowDraft,     setWorkflowDraft]     = useState(() => JSON.parse(JSON.stringify(workflowConfig)));
+  const [schoolNameDraft, setSchoolNameDraft] = useState(() => school?.name || "");
+  const [savingSchool, setSavingSchool] = useState(false);
+  const [uploadingLogo, setUploadingLogo] = useState(false);
   const [tabSavedMsg, setTabSavedMsg] = useState({});
   function flashSaved(tab) {
     setTabSavedMsg(prev => ({ ...prev, [tab]: "✓ Modifications enregistrées" }));
     setTimeout(() => setTabSavedMsg(prev => ({ ...prev, [tab]: "" })), 3000);
+  }
+
+  async function handleSaveSchoolName() {
+    setSavingSchool(true);
+    try {
+      await onUpdateSchool({ name: schoolNameDraft });
+      flashSaved("etablissement");
+    } finally {
+      setSavingSchool(false);
+    }
+  }
+
+  async function handleLogoUpload(file) {
+    if (!file) return;
+    setUploadingLogo(true);
+    try {
+      const dataUrl = await resizeImageToDataUrl(file);
+      await onUpdateSchool({ logo: dataUrl });
+      flashSaved("etablissement");
+    } catch (err) {
+      alert("Erreur lors de l'envoi du logo : " + err.message);
+    } finally {
+      setUploadingLogo(false);
+    }
   }
   function saveButton(tab, onClick) {
     return (
@@ -140,6 +168,7 @@ export function AdminView({ onBack, allUsers, onUpdateRoles, serviceTypes, onUpd
   }
 
   const TABS = [
+    { id: "etablissement", label: "Établissement",                  icon: "🏫" },
     { id: "droits",        label: "Gestion des droits",             icon: "👥" },
     { id: "parcours",      label: "Parcours des demandes",          icon: "🧭" },
     { id: "approbateurs",  label: "Assignation des approbateurs",   icon: "📋" },
@@ -286,7 +315,7 @@ export function AdminView({ onBack, allUsers, onUpdateRoles, serviceTypes, onUpd
       <div style={{ background: COLORS.bleu, borderRadius: "12px 12px 0 0", padding: "20px 28px", marginBottom: 0 }}>
         <h2 style={{ margin: 0, color: "#fff", fontSize: 22, fontWeight: 700 }}>⚙️ Administration</h2>
         <p style={{ margin: "4px 0 0", color: "rgba(255,255,255,0.75)", fontSize: 13 }}>
-          Paramètres du système DLC — École de la Croisée / CSS Laval
+          Paramètres du système DLC — {school?.name || "votre établissement"}
         </p>
       </div>
 
@@ -301,6 +330,38 @@ export function AdminView({ onBack, allUsers, onUpdateRoles, serviceTypes, onUpd
 
       {/* Contenu des onglets */}
       <div style={{ background: "#fff", border: "1px solid #d9dee5", borderTop: "none", borderRadius: "0 0 12px 12px", padding: "28px 32px" }}>
+
+        {/* ── Onglet : Établissement ── */}
+        {activeTab === "etablissement" && (
+          <div>
+            {sectionTitle("Identité de l'établissement", "Le nom et le logo choisis ici s'affichent dans le coin supérieur droit de l'application, pour tous les membres de votre établissement.")}
+
+            <div style={{ display: "flex", gap: 28, flexWrap: "wrap" }}>
+              <div>
+                <label style={S.label}>Logo</label>
+                <div style={{ width: 140, height: 140, borderRadius: 8, background: "#f3f4f6", border: "1px solid #e5e7eb", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden", marginBottom: 10 }}>
+                  {school?.logo
+                    ? <img src={school.logo} alt="" style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain" }} />
+                    : <span style={{ fontSize: 40 }}>🏫</span>}
+                </div>
+                <label style={{ ...S.btn, fontSize: 13, padding: "8px 14px", cursor: uploadingLogo ? "wait" : "pointer", display: "inline-block" }}>
+                  {uploadingLogo ? "Envoi…" : "Changer le logo"}
+                  <input type="file" accept="image/*" style={{ display: "none" }}
+                    disabled={uploadingLogo}
+                    onChange={(e) => handleLogoUpload(e.target.files?.[0])} />
+                </label>
+              </div>
+              <div style={{ flex: 1, minWidth: 260 }}>
+                <label style={S.label}>Nom de l'établissement</label>
+                <input style={S.input} value={schoolNameDraft} onChange={(e) => setSchoolNameDraft(e.target.value)} />
+                <button style={{ ...S.btnPrimary, marginTop: 12 }} disabled={savingSchool || !schoolNameDraft.trim()} onClick={handleSaveSchoolName}>
+                  {savingSchool ? "Enregistrement…" : "Enregistrer le nom"}
+                </button>
+                {tabSavedMsg.etablissement && <div style={S.success}>{tabSavedMsg.etablissement}</div>}
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* ── Onglet : Gestion des droits ── */}
         {activeTab === "droits" && (

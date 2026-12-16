@@ -13,11 +13,26 @@ if (USING_MOCK) {
   );
 }
 
+// Jeton de connexion (JWT) — porté par toutes les requêtes une fois la personne
+// connectée. Gardé en mémoire seulement (pas de localStorage) : l'application ne
+// persistait déjà pas la session au rechargement de page avant l'authentification.
+let authToken = null;
+export function setAuthToken(token) { authToken = token; }
+export function clearAuthToken() { authToken = null; }
+
+// Permet à App.jsx de réagir à une session expirée (jeton refusé par le serveur)
+// en déconnectant proprement la personne plutôt que de laisser échouer silencieusement.
+let onUnauthorized = null;
+export function setUnauthorizedHandler(fn) { onUnauthorized = fn; }
+
 async function request(path, options = {}) {
   let res;
   try {
     res = await fetch(`${API_BASE}${path}`, {
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+      },
       ...options,
     });
   } catch {
@@ -31,6 +46,7 @@ async function request(path, options = {}) {
   let body = null;
   try { body = await res.json(); } catch { /* réponse vide */ }
   if (!res.ok) {
+    if (res.status === 401 && onUnauthorized) onUnauthorized();
     throw new Error(body?.error || `Erreur serveur (${res.status})`);
   }
   return body;
@@ -39,8 +55,10 @@ async function request(path, options = {}) {
 // Implémentation réseau — utilisée uniquement quand VITE_API_URL est défini.
 const httpApi = {
   // ── Utilisateurs ──
-  login(email, password) {
-    return request("/users/login", { method: "POST", body: JSON.stringify({ email, password }) });
+  async login(email, password) {
+    const { user, token } = await request("/users/login", { method: "POST", body: JSON.stringify({ email, password }) });
+    setAuthToken(token);
+    return user;
   },
   getUsers() {
     return request("/users");
@@ -89,6 +107,21 @@ const httpApi = {
   updateSetting(key, value) {
     return request(`/settings/${encodeURIComponent(key)}`, { method: "PUT", body: JSON.stringify({ value }) });
   },
+
+  // ── Établissements (superadministrateur) ──
+  getSchools() {
+    return request("/schools");
+  },
+  createSchool({ name, adminName, adminEmail, adminPassword }) {
+    return request("/schools", { method: "POST", body: JSON.stringify({ name, adminName, adminEmail, adminPassword }) });
+  },
+  updateSchool(id, { name, logo }) {
+    return request(`/schools/${id}`, { method: "PATCH", body: JSON.stringify({ name, logo }) });
+  },
+  // ── Établissement de la personne connectée (rôle D) ──
+  updateMySchool({ name, logo }) {
+    return request("/schools/me", { method: "PATCH", body: JSON.stringify({ name, logo }) });
+  },
 };
 
 // On expose soit le client réseau, soit l'API simulée en mémoire.
@@ -109,4 +142,8 @@ export const {
   deleteSchoolYear,
   getSettings,
   updateSetting,
+  getSchools,
+  createSchool,
+  updateSchool,
+  updateMySchool,
 } = impl;

@@ -12,6 +12,7 @@ import { Dashboard } from "./views/Dashboard";
 import { RequestDetail } from "./views/RequestDetail";
 import { QueueView } from "./views/QueueView";
 import { AdminView } from "./views/AdminView";
+import { SuperAdminView } from "./views/SuperAdminView";
 import { HistoryView } from "./views/HistoryView";
 import { FormAchat } from "./forms/FormAchat";
 import { FormActivite } from "./forms/FormActivite";
@@ -146,12 +147,14 @@ export default function App() {
     }
   }
 
+  // Une fois connectée, une personne superadministratrice gère les établissements
+  // (voir SuperAdminView) et n'a pas de données d'école à charger (pas de schoolId).
   async function handleLogin(email, password) {
     const u = await api.login(email, password);
     setOfflineMode(false);
     setUser(u);
     setView("dashboard");
-    loadData(api);
+    if (!u.roles.includes("SUPERADMIN")) loadData(api);
   }
 
   // Appelée depuis l'écran de connexion quand le serveur est injoignable — bascule
@@ -162,14 +165,26 @@ export default function App() {
     setOfflineMode(true);
     setUser(u);
     setView("dashboard");
-    loadData(mockApi);
+    if (!u.roles.includes("SUPERADMIN")) loadData(mockApi);
   }
 
   function handleLogout() {
+    api.clearAuthToken();
     setUser(null);
     setOfflineMode(false);
     setView("dashboard");
   }
+
+  // Jeton expiré ou refusé par le serveur en cours de session : déconnexion propre
+  // plutôt que de laisser chaque action échouer silencieusement une par une.
+  api.setUnauthorizedHandler(() => {
+    if (!user) return;
+    api.clearAuthToken();
+    setUser(null);
+    setOfflineMode(false);
+    setView("dashboard");
+    alert("Votre session a expiré — veuillez vous reconnecter.");
+  });
 
   async function handleSubmitRequest({ type, title, formData }) {
     const today = new Date().toISOString().slice(0, 10);
@@ -444,6 +459,17 @@ export default function App() {
     }
   }
 
+  // Met à jour le nom/logo de l'établissement de la personne connectée (rôle D),
+  // et reflète immédiatement le changement dans la Topbar via user.school.
+  async function handleUpdateSchool({ name, logo }) {
+    try {
+      const updatedSchool = await client.updateMySchool({ name, logo });
+      setUser((prev) => ({ ...prev, school: updatedSchool }));
+    } catch (err) {
+      alert("Erreur lors de la mise à jour de l'établissement : " + err.message);
+    }
+  }
+
   async function handleDeleteYear(schoolYear) {
     try {
       await client.deleteSchoolYear(schoolYear);
@@ -481,6 +507,12 @@ export default function App() {
   // lent ou temporairement injoignable — aucune donnée n'est nécessaire pour le
   // montrer (voir onOfflineLogin pour le repli en mode démonstration hors ligne).
   if (!user) return <LoginScreen onLogin={handleLogin} onOfflineLogin={handleOfflineLogin} showDemoAccounts={showDemoAccounts} />;
+
+  // Le superadministrateur gère la liste des établissements — aucun tableau de
+  // bord ni donnée d'école pour ce rôle, qui n'appartient à aucune école.
+  if (user.roles.includes("SUPERADMIN")) {
+    return <SuperAdminView user={user} onLogout={handleLogout} client={client} />;
+  }
 
   function renderView() {
     if (view === "dashboard") {
@@ -590,14 +622,14 @@ export default function App() {
       return <HistoryView user={user} requests={requests} setView={setView} setSelectedRequest={setSelectedRequest} onDeleteYear={handleDeleteYear} workflowConfig={workflowConfig} />;
     }
     if (view === "admin" && user.roles.includes("D")) {
-      return <AdminView onBack={() => setView("dashboard")} allUsers={allUsers} onUpdateRoles={handleUpdateRoles} serviceTypes={serviceTypes} onUpdateServiceTypes={updateServiceTypes} activeForms={activeForms} onUpdateActiveForms={updateActiveForms} statusDefinitions={statusDefinitions} onUpdateStatusDefinitions={updateStatusDefinitions} approbateurRules={approbateurRules} onUpdateApprobateurRules={updateApprobateurRules} niveauxList={niveauxList} onUpdateNiveauxList={updateNiveauxList} matieresList={matieresList} onUpdateMatieresList={updateMatieresList} workflowConfig={workflowConfig} onUpdateWorkflowConfig={updateWorkflowConfig} notificationConfig={notificationConfig} onUpdateNotificationConfig={updateNotificationConfig} showDemoAccounts={showDemoAccounts} onUpdateShowDemoAccounts={updateShowDemoAccounts} showCalendar={showCalendar} onUpdateShowCalendar={updateShowCalendar} fournisseurList={fournisseurList} onUpdateFournisseurList={updateFournisseurList} passionCategories={passionCategories} onUpdatePassionCategories={updatePassionCategories} formMessages={formMessages} onUpdateFormMessages={updateFormMessages} />;
+      return <AdminView onBack={() => setView("dashboard")} allUsers={allUsers} onUpdateRoles={handleUpdateRoles} serviceTypes={serviceTypes} onUpdateServiceTypes={updateServiceTypes} activeForms={activeForms} onUpdateActiveForms={updateActiveForms} statusDefinitions={statusDefinitions} onUpdateStatusDefinitions={updateStatusDefinitions} approbateurRules={approbateurRules} onUpdateApprobateurRules={updateApprobateurRules} niveauxList={niveauxList} onUpdateNiveauxList={updateNiveauxList} matieresList={matieresList} onUpdateMatieresList={updateMatieresList} workflowConfig={workflowConfig} onUpdateWorkflowConfig={updateWorkflowConfig} notificationConfig={notificationConfig} onUpdateNotificationConfig={updateNotificationConfig} showDemoAccounts={showDemoAccounts} onUpdateShowDemoAccounts={updateShowDemoAccounts} showCalendar={showCalendar} onUpdateShowCalendar={updateShowCalendar} fournisseurList={fournisseurList} onUpdateFournisseurList={updateFournisseurList} passionCategories={passionCategories} onUpdatePassionCategories={updatePassionCategories} formMessages={formMessages} onUpdateFormMessages={updateFormMessages} school={user.school} onUpdateSchool={handleUpdateSchool} />;
     }
     return <Dashboard user={user} requests={requests} setView={setView} setSelectedRequest={setSelectedRequest} statusDefinitions={statusDefinitions} calendarEvents={calendarEvents} onSaveCalendarEvents={handleSaveCalendarEvents} workflowConfig={workflowConfig} onContinueDraft={handleEdit} onDeleteDraft={handleDeleteDraft} showCalendar={showCalendar} />;
   }
 
   return (
     <div style={S.page}>
-      <Topbar user={user} onLogout={handleLogout} setView={setView} requests={requests} />
+      <Topbar user={user} onLogout={handleLogout} setView={setView} requests={requests} school={user.school} />
       <DemoBanner />
       {offlineMode && (
         <div style={{ background: "#fff7ed", borderBottom: "1px solid #fdba74", padding: "8px 24px", fontSize: 12.5, color: "#9a3412", textAlign: "center" }}>

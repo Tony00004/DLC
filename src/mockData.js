@@ -3,19 +3,31 @@
 // d'amorçage du backend (dlc-api) afin que l'application se comporte comme si
 // elle était branchée sur une base fraîchement initialisée.
 
-export const MOCK_USERS = [
-  { id: 1, name: "Mario Dumont",    email: "mdupont",   password: "1234",  roles: [] },
-  { id: 2, name: "Jean Martin",     email: "jmartin",   password: "1234",  roles: ["A"] },
-  { id: 8, name: "Pierre Lefebvre", email: "plefebvre", password: "1234",  roles: ["A"] },
-  { id: 9, name: "Nathalie Roy",    email: "nroy",       password: "1234",  roles: ["A2"] },
-  { id: 3, name: "Sophie Bernard",  email: "sbernard",  password: "1234",  roles: ["B", "D"] },
-  { id: 4, name: "Luc Tremblay",    email: "ltremblay", password: "1234",  roles: ["C1"] },
-  { id: 6, name: "Paula Gagnon",    email: "pgagnon",   password: "1234",  roles: ["C2"] },
-  { id: 7, name: "Michel Caron",    email: "mcaron",    password: "1234",  roles: ["C3"] },
-  { id: 5, name: "Admin Système",   email: "admin",     password: "admin", roles: ["D", "A", "B", "C1", "C2", "C3"] },
+// Deux établissements de démonstration, pour illustrer le cloisonnement des
+// données entre écoles même en mode hors-ligne (voir mockApi.js).
+export const MOCK_SCHOOLS = [
+  { id: 1, name: "École de la Croisée", logo: null },
+  { id: 2, name: "École des Pionniers", logo: null },
 ];
 
-export const MOCK_SETTINGS = {
+export const MOCK_USERS = [
+  { id: 1, name: "Mario Dumont",    email: "mdupont@csslaval.gouv.qc.ca",   password: "1234",  roles: [], schoolId: 1 },
+  { id: 2, name: "Jean Martin",     email: "jmartin@csslaval.gouv.qc.ca",   password: "1234",  roles: ["A"], schoolId: 1 },
+  { id: 8, name: "Pierre Lefebvre", email: "plefebvre@csslaval.gouv.qc.ca", password: "1234",  roles: ["A"], schoolId: 1 },
+  { id: 9, name: "Nathalie Roy",    email: "nroy@csslaval.gouv.qc.ca",      password: "1234",  roles: ["A2"], schoolId: 1 },
+  { id: 3, name: "Sophie Bernard",  email: "sbernard@csslaval.gouv.qc.ca",  password: "1234",  roles: ["B", "D"], schoolId: 1 },
+  { id: 4, name: "Luc Tremblay",    email: "ltremblay@csslaval.gouv.qc.ca", password: "1234",  roles: ["C1"], schoolId: 1 },
+  { id: 6, name: "Paula Gagnon",    email: "pgagnon@csslaval.gouv.qc.ca",   password: "1234",  roles: ["C2"], schoolId: 1 },
+  { id: 7, name: "Michel Caron",    email: "mcaron@csslaval.gouv.qc.ca",    password: "1234",  roles: ["C3"], schoolId: 1 },
+  { id: 5, name: "Admin Système",   email: "admin@csslaval.gouv.qc.ca",     password: "admin", roles: ["D", "A", "B", "C1", "C2", "C3"], schoolId: 1 },
+  { id: 10, name: "Alex Rivard",    email: "arivard@pionniers.ca",          password: "1234",  roles: ["D"], schoolId: 2 },
+  { id: 99, name: "Super Administrateur", email: "superadmin@dlc.app",      password: "superadmin", roles: ["SUPERADMIN"], schoolId: null },
+];
+
+// Paramètres propres à l'établissement 1 (École de la Croisée) — l'établissement
+// 2 démarre volontairement sans réglages personnalisés, pour illustrer qu'une
+// nouvelle école repart à neuf et n'hérite jamais des réglages d'une autre.
+const MOCK_SETTINGS_SCHOOL_1 = {
   activeForms: { achat: true, activite: true, requisition: true },
   statusDefinitions: {
     soumise:               "Demande envoyée à la direction répondante",
@@ -37,7 +49,12 @@ export const MOCK_SETTINGS = {
   serviceTypes: ["Déménagement de local","Entretien et réparation","Fournitures de bureau","Installation d'équipement","Nettoyage spécial","Travaux d'aménagement","Autres (précisez)"],
 };
 
-export const MOCK_REQUESTS = [
+export const MOCK_SETTINGS_BY_SCHOOL = {
+  1: MOCK_SETTINGS_SCHOOL_1,
+  2: {},
+};
+
+const MOCK_REQUESTS_RAW = [
   // ── Demandes d'achat ──
   {
     id: 2001, requestNumber: "AM-2026-06-25-001", type: "achat",
@@ -405,3 +422,7 @@ export const MOCK_REQUESTS = [
     },
   },
 ];
+
+// Toutes les demandes de démonstration appartiennent à l'établissement 1 —
+// l'établissement 2 démarre sans aucune demande, pour tester l'isolation.
+export const MOCK_REQUESTS = MOCK_REQUESTS_RAW.map((r) => ({ ...r, schoolId: 1 }));

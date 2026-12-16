@@ -57,19 +57,14 @@ export function LoginScreen({ onLogin, onOfflineLogin, showDemoAccounts = true }
           <form onSubmit={handleSubmit}>
             <div style={{ marginBottom: 16 }}>
               <label style={S.label}>Identifiant (courriel)</label>
-              <div style={{ display: "flex", alignItems: "center", border: "1px solid #bfc7d1", borderRadius: 6, overflow: "hidden" }}>
-                <input
-                  style={{ ...S.input, border: "none", flex: 1, borderRadius: 0 }}
-                  type="text"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="identifiant"
-                  required
-                />
-                <span style={{ padding: "0 10px", background: "#f3f4f6", color: COLORS.gris, fontSize: 12, whiteSpace: "nowrap", borderLeft: "1px solid #bfc7d1", lineHeight: "38px" }}>
-                  @csslaval.gouv.qc.ca
-                </span>
-              </div>
+              <input
+                style={S.input}
+                type="text"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="nom@votre-ecole.ca"
+                required
+              />
             </div>
             <div style={{ marginBottom: 20 }}>
               <label style={S.label}>Mot de passe</label>
@@ -98,15 +93,17 @@ export function LoginScreen({ onLogin, onOfflineLogin, showDemoAccounts = true }
             <strong style={{ color: COLORS.bleu, fontSize: 13 }}>Comptes démo</strong>
             <div style={{ marginTop: 10, display: "grid", gap: 6 }}>
               {[
-                { email: "mdupont",   pwd: "1234",  nom: "Mario Dumont",   role: "Utilisateur",    color: "#6b7280" },
-                { email: "jmartin",   pwd: "1234",  nom: "Jean Martin",     role: "Approbateur",    color: "#0284c7" },
-                { email: "plefebvre", pwd: "1234",  nom: "Pierre Lefebvre", role: "Approbateur",    color: "#0284c7" },
-                { email: "nroy",      pwd: "1234",  nom: "Nathalie Roy",    role: "Approbateur +",  color: "#2563eb" },
-                { email: "sbernard",  pwd: "1234",  nom: "Sophie Bernard",  role: "Vérificateur",   color: "#7c3aed" },
-                { email: "ltremblay", pwd: "1234",  nom: "Luc Tremblay",   role: "Agent administratif",     color: "#ea580c" },
-                { email: "pgagnon",   pwd: "1234",  nom: "Paula Gagnon",   role: "Magasinier",     color: "#0891b2" },
-                { email: "mcaron",    pwd: "1234",  nom: "Michel Caron",   role: "Concierge",      color: "#059669" },
-                { email: "admin",     pwd: "admin", nom: "Admin Système",  role: "Administrateur", color: "#dc2626" },
+                { email: "mdupont@csslaval.gouv.qc.ca",   pwd: "1234",  nom: "Mario Dumont",   role: "Utilisateur",    color: "#6b7280" },
+                { email: "jmartin@csslaval.gouv.qc.ca",   pwd: "1234",  nom: "Jean Martin",     role: "Approbateur",    color: "#0284c7" },
+                { email: "plefebvre@csslaval.gouv.qc.ca", pwd: "1234",  nom: "Pierre Lefebvre", role: "Approbateur",    color: "#0284c7" },
+                { email: "nroy@csslaval.gouv.qc.ca",      pwd: "1234",  nom: "Nathalie Roy",    role: "Approbateur +",  color: "#2563eb" },
+                { email: "sbernard@csslaval.gouv.qc.ca",  pwd: "1234",  nom: "Sophie Bernard",  role: "Vérificateur",   color: "#7c3aed" },
+                { email: "ltremblay@csslaval.gouv.qc.ca", pwd: "1234",  nom: "Luc Tremblay",   role: "Agent administratif",     color: "#ea580c" },
+                { email: "pgagnon@csslaval.gouv.qc.ca",   pwd: "1234",  nom: "Paula Gagnon",   role: "Magasinier",     color: "#0891b2" },
+                { email: "mcaron@csslaval.gouv.qc.ca",    pwd: "1234",  nom: "Michel Caron",   role: "Concierge",      color: "#059669" },
+                { email: "admin@csslaval.gouv.qc.ca",     pwd: "admin", nom: "Admin Système",  role: "Administrateur", color: "#dc2626" },
+                { email: "arivard@pionniers.ca",          pwd: "1234",  nom: "Alex Rivard",    role: "Administrateur (École des Pionniers)", color: "#dc2626" },
+                { email: "superadmin@dlc.app",            pwd: "superadmin", nom: "Super Administrateur", role: "Superadministrateur", color: "#0f172a" },
               ].map(c => (
                 <div key={c.email} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "5px 8px", background: "#fff", borderRadius: 5, border: "1px solid #e5e7eb", cursor: "pointer" }}
                   onClick={() => { setEmail(c.email); setPassword(c.pwd); }}>
